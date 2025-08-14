@@ -334,10 +334,22 @@ void continuousVoltageMonitoring() {
         Serial.println(F("V)"));
       }
     } else {
-      // Channel is in Protection Mode (LOW) - use TURN_ON thresholds (narrower range)
+      // Channel is in Protection Mode (LOW) - check for auto-enable and fault clearing
       bool shouldTurnOn = (voltage[channel] >= VOLTAGE_MIN_TURN_ON && voltage[channel] <= VOLTAGE_MAX_TURN_ON);
+      bool voltageInSafeRange = (voltage[channel] > VOLTAGE_MIN_TURN_OFF && voltage[channel] < VOLTAGE_MAX_TURN_OFF);
       
-      // Auto-enable logic with hysteresis
+      // PRIORITY 1: Clear fault flag if voltage is in safe range
+      if (voltageInSafeRange && channelFault[channel] && !faultJustCleared[channel]) {
+        channelFault[channel] = false;
+        faultJustCleared[channel] = true;
+        Serial.print(F("FAULT CLEARED: Channel "));
+        Serial.print(channel + 1);
+        Serial.print(F(" - Voltage "));
+        Serial.print(voltage[channel], 2);
+        Serial.println(F("V now in safe range"));
+      }
+      
+      // PRIORITY 2: Auto-enable if voltage is in turn-on range and no fault
       if (shouldTurnOn && startupComplete && !resetInProgress && !channelFault[channel]) {
         static unsigned long lastStabilityCheck[4] = {0, 0, 0, 0};
         static int stableCountForEnable[4] = {0, 0, 0, 0};
@@ -368,18 +380,6 @@ void continuousVoltageMonitoring() {
           
           lastStabilityCheck[channel] = millis();
         }
-      }
-      
-      // Clear fault if voltage is in acceptable range (not necessarily turn-on range)
-      bool voltageOK = (voltage[channel] > VOLTAGE_MIN_TURN_OFF && voltage[channel] < VOLTAGE_MAX_TURN_OFF);
-      if (voltageOK && channelFault[channel] && !faultJustCleared[channel]) {
-        channelFault[channel] = false;
-        faultJustCleared[channel] = true;
-        Serial.print(F("FAULT CLEARED: Channel "));
-        Serial.print(channel + 1);
-        Serial.print(F(" - Voltage "));
-        Serial.print(voltage[channel], 2);
-        Serial.println(F("V now in acceptable range"));
       }
     }
   }
